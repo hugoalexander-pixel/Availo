@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -39,13 +39,21 @@ export default function FacilitiesListScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedType, setSelectedType] = useState<FacilityType | undefined>();
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const loadFacilities = useCallback(async () => {
     setError(null);
     try {
       const queryParams = new URLSearchParams();
-      if (search.trim()) queryParams.append("search", search.trim());
+      if (debouncedSearch) queryParams.append("search", debouncedSearch);
       if (selectedType) queryParams.append("type", selectedType);
 
       const qs = queryParams.toString() ? `?${queryParams.toString()}` : "";
@@ -61,7 +69,7 @@ export default function FacilitiesListScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [search, selectedType]);
+  }, [debouncedSearch, selectedType]);
 
   useFocusEffect(
     useCallback(() => {

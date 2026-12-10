@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Stack, router, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Colors } from "../src/constants/Theme";
-import { getAuthToken } from "../src/services/AuthStorage";
+import { getAuthToken, clearAuthSession } from "../src/services/AuthStorage";
+import { setOnUnauthorizedHandler } from "../src/services/ApiClient";
 import LoadingView from "../src/components/LoadingView";
 import { ErrorBoundary } from "../src/components/ErrorBoundary";
 import { logger } from "../src/utils/logger";
@@ -30,15 +31,44 @@ function NavigationTracker() {
   return null;
 }
 
+function isTokenExpired(token: string): boolean {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3 || typeof atob !== "function") return false;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(base64));
+    if (typeof payload.exp === "number") {
+      return payload.exp * 1000 <= Date.now();
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 function MainApp() {
   const [checkedAuth, setCheckedAuth] = useState(false);
+
+  useEffect(() => {
+    setOnUnauthorizedHandler(() => {
+      router.replace("/login");
+    });
+    return () => {
+      setOnUnauthorizedHandler(null);
+    };
+  }, []);
 
   useEffect(() => {
     async function checkAuth() {
       try {
         const token = await getAuthToken();
-        if (!token) {
-          logger.info("AUTH", "Tidak ada sesi aktif, mengarahkan ke /login");
+        if (!token || isTokenExpired(token)) {
+          if (token) {
+            await clearAuthSession();
+            logger.warn("AUTH", "Token kedaluwarsa saat startup, mengarahkan ke /login");
+          } else {
+            logger.info("AUTH", "Tidak ada sesi aktif, mengarahkan ke /login");
+          }
           router.replace("/login");
         } else {
           logger.info("AUTH", "Sesi aktif ditemukan");

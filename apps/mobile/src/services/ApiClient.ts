@@ -2,6 +2,13 @@ import { getApiBaseUrl } from "../config/api";
 import { getAuthToken, clearAuthSession } from "./AuthStorage";
 import { logger, generateRequestId } from "../utils/logger";
 
+type UnauthorizedHandler = () => void;
+let onUnauthorizedHandler: UnauthorizedHandler | null = null;
+
+export function setOnUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  onUnauthorizedHandler = handler;
+}
+
 export class ApiError extends Error {
   status: number;
   data?: any;
@@ -70,12 +77,18 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     });
 
     if (res.status === 401) {
+      const errJson = await res.json().catch(() => null);
       logger.warn("API", `Sesi kedaluwarsa pada ${endpoint} (401)`, { requestId });
       await clearAuthSession();
-      throw new ApiError(
-        "Sesi Anda telah berakhir. Silakan login kembali.",
-        401
-      );
+      const isAuthEndpoint = endpoint.startsWith("/auth/login") || endpoint.startsWith("/auth/register");
+      if (!isAuthEndpoint) {
+        onUnauthorizedHandler?.();
+      }
+      const message =
+        errJson?.Message ||
+        errJson?.message ||
+        "Sesi Anda telah berakhir. Silakan login kembali.";
+      throw new ApiError(message, 401, errJson);
     }
 
     if (res.status === 204) {

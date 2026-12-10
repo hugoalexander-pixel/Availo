@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { NotificationService } from '../services/notificationService';
+import { parsePositiveInt } from '../utils/validation';
 
 const notificationService = new NotificationService();
 
@@ -21,7 +22,11 @@ export class NotificationController {
 
   async markAsRead(req: Request, res: Response) {
     try {
-      const id = Number(req.params.Id);
+      const id = parsePositiveInt(req.params.Id);
+      if (!id) {
+        res.status(400).json({ Message: 'ID notifikasi harus berupa bilangan bulat positif.' });
+        return;
+      }
       const result = await notificationService.markAsRead(id, req.user!.UserId);
       res.json({ Data: result });
     } catch (err: any) {
@@ -41,13 +46,13 @@ export class NotificationController {
 
   async watchFacility(req: Request, res: Response) {
     try {
-      const { FacilityId } = req.body;
-      if (!FacilityId) {
-        res.status(400).json({ Message: 'FacilityId wajib diisi.' });
+      const facilityId = parsePositiveInt(req.body?.FacilityId);
+      if (!facilityId) {
+        res.status(400).json({ Message: 'FacilityId harus berupa bilangan bulat positif.' });
         return;
       }
 
-      const result = await notificationService.watchFacility(req.user!.UserId, FacilityId);
+      const result = await notificationService.watchFacility(req.user!.UserId, facilityId);
       res.json({ Data: result });
     } catch (err: any) {
       if (err.message === 'FACILITY_NOT_FOUND') {

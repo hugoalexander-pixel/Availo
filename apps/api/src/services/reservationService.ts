@@ -1,7 +1,14 @@
 import prisma from '../utils/prisma';
 import { ReservationStatus, NotificationType } from '@prisma/client';
+import { isValidDateString, isValidTimeString } from '../utils/validation';
 
 export class ReservationService {
+  private assertOwnershipOrPengelola(reservationUserId: number, userId: number, role?: string) {
+    if (reservationUserId !== userId && role !== 'PENGELOLA') {
+      throw new Error('NOT_OWNER');
+    }
+  }
+
   async create(data: {
     UserId: number;
     FacilityId: number;
@@ -11,6 +18,13 @@ export class ReservationService {
     PartySize: number;
     Purpose?: string;
   }) {
+    if (!isValidDateString(data.Date)) {
+      throw new Error('INVALID_DATE');
+    }
+    if (!isValidTimeString(data.StartTime) || !isValidTimeString(data.EndTime)) {
+      throw new Error('INVALID_TIME_FORMAT');
+    }
+
     const facility = await prisma.facility.findUnique({ where: { Id: data.FacilityId } });
     if (!facility) throw new Error('FACILITY_NOT_FOUND');
 
@@ -21,6 +35,10 @@ export class ReservationService {
     const date = new Date(data.Date);
     const startTime = new Date(`${data.Date}T${data.StartTime}`);
     const endTime = new Date(`${data.Date}T${data.EndTime}`);
+
+    if (isNaN(date.getTime()) || isNaN(startTime.getTime()) || isNaN(endTime.getTime())) {
+      throw new Error('INVALID_DATE');
+    }
 
     if (startTime >= endTime) {
       throw new Error('INVALID_TIME_RANGE');
@@ -87,7 +105,7 @@ export class ReservationService {
     return reservations.map((r) => this.formatReservation(r));
   }
 
-  async getById(id: number) {
+  async getById(id: number, userId?: number, role?: string) {
     const reservation = await prisma.reservation.findUnique({
       where: { Id: id },
       include: {
@@ -97,13 +115,16 @@ export class ReservationService {
     });
 
     if (!reservation) throw new Error('RESERVATION_NOT_FOUND');
+    if (userId !== undefined) {
+      this.assertOwnershipOrPengelola(reservation.UserId, userId, role);
+    }
     return this.formatReservation(reservation);
   }
 
-  async cancel(id: number, userId: number) {
+  async cancel(id: number, userId: number, role?: string) {
     const reservation = await prisma.reservation.findUnique({ where: { Id: id } });
     if (!reservation) throw new Error('RESERVATION_NOT_FOUND');
-    if (reservation.UserId !== userId) throw new Error('NOT_OWNER');
+    this.assertOwnershipOrPengelola(reservation.UserId, userId, role);
     if (reservation.Status !== ReservationStatus.UPCOMING) throw new Error('CANNOT_CANCEL');
 
     const updated = await prisma.reservation.update({
@@ -118,13 +139,13 @@ export class ReservationService {
     return this.formatReservation(updated);
   }
 
-  async update(id: number, userId: number, data: { PartySize?: number; Purpose?: string }) {
+  async update(id: number, userId: number, data: { PartySize?: number; Purpose?: string }, role?: string) {
     const reservation = await prisma.reservation.findUnique({
       where: { Id: id },
       include: { Facility: true },
     });
     if (!reservation) throw new Error('RESERVATION_NOT_FOUND');
-    if (reservation.UserId !== userId) throw new Error('NOT_OWNER');
+    this.assertOwnershipOrPengelola(reservation.UserId, userId, role);
     if (reservation.Status !== ReservationStatus.UPCOMING) throw new Error('CANNOT_EDIT');
 
     if (data.PartySize !== undefined) {
@@ -151,13 +172,13 @@ export class ReservationService {
     return this.formatReservation(updated);
   }
 
-  async earlyEnd(id: number, userId: number) {
+  async earlyEnd(id: number, userId: number, role?: string) {
     const reservation = await prisma.reservation.findUnique({
       where: { Id: id },
       include: { Facility: true },
     });
     if (!reservation) throw new Error('RESERVATION_NOT_FOUND');
-    if (reservation.UserId !== userId) throw new Error('NOT_OWNER');
+    this.assertOwnershipOrPengelola(reservation.UserId, userId, role);
     if (reservation.Status !== ReservationStatus.ACTIVE && reservation.Status !== ReservationStatus.UPCOMING) {
       throw new Error('CANNOT_EARLY_END');
     }

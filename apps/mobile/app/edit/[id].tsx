@@ -15,6 +15,7 @@ import { Stack, router, useLocalSearchParams } from "expo-router";
 import { apiClient, ApiError, NetworkError } from "../../src/services/ApiClient";
 import { Reservation } from "../../src/types/Models";
 import { Colors, Spacing, FontSize, BorderRadius } from "../../src/constants/Theme";
+import { formatDate, formatTime } from "../../src/utils/dateTime";
 import LoadingView from "../../src/components/LoadingView";
 import ErrorView from "../../src/components/ErrorView";
 
@@ -55,8 +56,8 @@ export default function EditReservationScreen() {
     if (!id || !reservation) return;
 
     const sizeNum = Number(partySize);
-    if (!partySize || isNaN(sizeNum) || sizeNum < 1) {
-      Alert.alert("Validasi Gagal", "Jumlah peserta minimal 1 orang.");
+    if (!partySize || isNaN(sizeNum) || !Number.isInteger(sizeNum) || sizeNum < 1) {
+      Alert.alert("Validasi Gagal", "Jumlah peserta harus berupa bilangan bulat minimal 1 orang.");
       return;
     }
 
@@ -112,7 +113,7 @@ export default function EditReservationScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.flex}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <Stack.Screen
         options={{
@@ -134,7 +135,7 @@ export default function EditReservationScreen() {
           </Text>
           <View style={styles.scheduleRow}>
             <Text style={styles.scheduleText}>
-              📅 {reservation.Date} • 🕐 {reservation.StartTime} - {reservation.EndTime}
+              📅 {formatDate(reservation.Date)} • 🕐 {formatTime(reservation.StartTime)} - {formatTime(reservation.EndTime)}
             </Text>
           </View>
         </View>

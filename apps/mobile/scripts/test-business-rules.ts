@@ -210,6 +210,19 @@ async function runTestSuite() {
   assertTest("RequestId client dihasilkan unik dan tidak kosong", typeof reqId1 === "string" && reqId1.length > 5 && reqId1 !== reqId2);
   console.log("");
 
+  // --- SUITE 7: DATE/TIME VALIDATION & FORMATTING (BUG-07 & BUG-09) ---
+  console.log("▶ SUITE 7: Validasi & Formatting Tanggal/Jam (BUG-07 & BUG-09)");
+  const { isValidDateString, isValidTimeString, formatDate, formatTime } = await import("../src/utils/dateTime");
+
+  assertTest("Tanggal sah 2027-02-28 diterima", isValidDateString("2027-02-28") === true);
+  assertTest("Tanggal kalender tidak sah 2026-99-99 ditolak", isValidDateString("2026-99-99") === false);
+  assertTest("Tanggal kalender tidak sah 2027-02-30 ditolak", isValidDateString("2027-02-30") === false);
+  assertTest("Jam sah 09:30 diterima", isValidTimeString("09:30") === true);
+  assertTest("Jam tidak sah 25:99 ditolak", isValidTimeString("25:99") === false);
+  assertTest("formatDate memformat ISO date dengan benar", formatDate("2027-02-10T00:00:00.000Z").includes("2027"));
+  assertTest("formatTime memformat ISO time menjadi HH:MM", /^\d{2}:\d{2}$/.test(formatTime("2027-02-10T10:30:00")));
+  console.log("");
+
   console.log("==========================================================");
   console.log(`  🎉 HASIL: SEMUA ${passed}/${total} PENGUJIAN BISNIS & FITUR LULUS!`);
   console.log("==========================================================");

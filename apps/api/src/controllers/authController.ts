@@ -1,17 +1,23 @@
 import { Request, Response } from 'express';
 import { AuthService } from '../services/authService';
 import { logger } from '../utils/logger';
+import { isNonEmptyString, isValidEmail, normalizeEmail } from '../utils/validation';
 
 const authService = new AuthService();
 
 export class AuthController {
   async register(req: Request, res: Response) {
-    const { Name, Email, Password, Role } = req.body;
+    const { Name, Email, Password } = req.body;
 
     try {
-      if (!Name || !Email || !Password) {
+      if (!isNonEmptyString(Name) || !isNonEmptyString(Email) || typeof Password !== 'string' || !Password) {
         logger.warn('Registrasi gagal: field tidak lengkap', { requestId: req.requestId, email: Email });
         res.status(400).json({ Message: 'Nama, email, dan password wajib diisi.' });
+        return;
+      }
+      if (!isValidEmail(Email)) {
+        logger.warn('Registrasi gagal: format email tidak valid', { requestId: req.requestId, email: Email });
+        res.status(400).json({ Message: 'Format email tidak valid.' });
         return;
       }
       if (Password.length < 8) {
@@ -20,7 +26,7 @@ export class AuthController {
         return;
       }
 
-      const result = await authService.register(Name, Email, Password, Role);
+      const result = await authService.register(Name, normalizeEmail(Email), Password);
 
       logger.info('Registrasi pengguna baru berhasil', {
         requestId: req.requestId,
@@ -49,13 +55,18 @@ export class AuthController {
     const { Email, Password } = req.body;
 
     try {
-      if (!Email || !Password) {
+      if (!isNonEmptyString(Email) || typeof Password !== 'string' || !Password) {
         logger.warn('Login gagal: email/password kosong', { requestId: req.requestId });
         res.status(400).json({ Message: 'Email dan password wajib diisi.' });
         return;
       }
+      if (!isValidEmail(Email)) {
+        logger.warn('Login gagal: format email tidak valid', { requestId: req.requestId, email: Email });
+        res.status(400).json({ Message: 'Format email tidak valid.' });
+        return;
+      }
 
-      const result = await authService.login(Email, Password);
+      const result = await authService.login(normalizeEmail(Email), Password);
 
       logger.info('Login pengguna berhasil', {
         requestId: req.requestId,

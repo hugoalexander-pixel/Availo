@@ -19,6 +19,7 @@ import { takePhotoWithCamera, pickPhotoFromGallery } from "../src/services/Camer
 import { scheduleReservationReminder } from "../src/services/NotificationService";
 import { saveReservationPhoto } from "../src/services/ReservationPhotoStorage";
 import { Colors, Spacing, FontSize, BorderRadius } from "../src/constants/Theme";
+import { isValidDateString, isValidTimeString } from "../src/utils/dateTime";
 import LoadingView from "../src/components/LoadingView";
 
 interface FormErrors {
@@ -85,24 +86,26 @@ export default function CreateReservationScreen() {
       newErrors.FacilityId = "Pilih ruangan fasilitas terlebih dahulu.";
     }
 
-    if (!date.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(date.trim())) {
-      newErrors.Date = "Format tanggal harus YYYY-MM-DD (contoh: 2026-11-01)";
+    if (!date.trim() || !isValidDateString(date)) {
+      newErrors.Date = "Tanggal tidak valid. Gunakan format YYYY-MM-DD (contoh: 2026-11-01)";
     }
 
-    if (!startTime.trim() || !/^\d{2}:\d{2}$/.test(startTime.trim())) {
-      newErrors.StartTime = "Format jam: HH:MM (contoh: 09:00)";
+    const startValid = isValidTimeString(startTime);
+    const endValid = isValidTimeString(endTime);
+    if (!startValid) {
+      newErrors.StartTime = "Format jam tidak valid (00:00 - 23:59)";
     }
 
-    if (!endTime.trim() || !/^\d{2}:\d{2}$/.test(endTime.trim())) {
-      newErrors.EndTime = "Format jam: HH:MM (contoh: 11:00)";
+    if (!endValid) {
+      newErrors.EndTime = "Format jam tidak valid (00:00 - 23:59)";
     }
 
-    if (startTime && endTime && startTime >= endTime) {
+    if (startValid && endValid && startTime.trim() >= endTime.trim()) {
       newErrors.EndTime = "Jam selesai harus setelah jam mulai.";
     }
 
     const sizeNum = Number(partySize);
-    if (!partySize || isNaN(sizeNum) || sizeNum < 1) {
+    if (!partySize || isNaN(sizeNum) || !Number.isInteger(sizeNum) || sizeNum < 1) {
       newErrors.PartySize = "Jumlah peserta minimal 1 orang.";
     } else if (selectedFacility && sizeNum > selectedFacility.Capacity) {
       newErrors.PartySize = `Maksimal kapasitas ruangan adalah ${selectedFacility.Capacity} orang.`;
@@ -204,7 +207,7 @@ export default function CreateReservationScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.flex}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <Stack.Screen
         options={{

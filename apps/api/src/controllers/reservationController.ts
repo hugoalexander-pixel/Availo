@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { ReservationService } from '../services/reservationService';
 import { logger } from '../utils/logger';
+import { isValidDateString, isValidTimeString, parsePositiveInt } from '../utils/validation';
 
 const reservationService = new ReservationService();
 
@@ -9,7 +10,8 @@ export class ReservationController {
     const { FacilityId, Date, StartTime, EndTime, PartySize, Purpose } = req.body;
 
     try {
-      if (!FacilityId || !Date || !StartTime || !EndTime || !PartySize) {
+      const facilityId = parsePositiveInt(FacilityId);
+      if (!facilityId || !Date || !StartTime || !EndTime || PartySize === undefined || PartySize === null) {
         logger.warn('Pembuatan reservasi gagal: data wajib tidak lengkap', {
           requestId: req.requestId,
           userId: req.user?.UserId,
@@ -18,7 +20,17 @@ export class ReservationController {
         return;
       }
 
-      if (typeof PartySize !== 'number' || PartySize < 1) {
+      if (!isValidDateString(Date)) {
+        res.status(400).json({ Message: 'Format atau tanggal reservasi tidak valid (gunakan YYYY-MM-DD).' });
+        return;
+      }
+
+      if (!isValidTimeString(StartTime) || !isValidTimeString(EndTime)) {
+        res.status(400).json({ Message: 'Format jam reservasi tidak valid (gunakan HH:mm pada 00:00-23:59).' });
+        return;
+      }
+
+      if (typeof PartySize !== 'number' || !Number.isInteger(PartySize) || PartySize < 1) {
         logger.warn('Pembuatan reservasi gagal: partySize tidak valid', {
           requestId: req.requestId,
           partySize: PartySize,
@@ -29,10 +41,10 @@ export class ReservationController {
 
       const result = await reservationService.create({
         UserId: req.user!.UserId,
-        FacilityId,
-        Date,
-        StartTime,
-        EndTime,
+        FacilityId: facilityId,
+        Date: Date.trim(),
+        StartTime: StartTime.trim(),
+        EndTime: EndTime.trim(),
         PartySize,
         Purpose,
       });
@@ -50,6 +62,8 @@ export class ReservationController {
       const errorMap: Record<string, { status: number; message: string }> = {
         FACILITY_NOT_FOUND: { status: 404, message: 'Fasilitas tidak ditemukan.' },
         CAPACITY_EXCEEDED: { status: 400, message: 'Jumlah peserta melebihi kapasitas ruangan.' },
+        INVALID_DATE: { status: 400, message: 'Format atau tanggal reservasi tidak valid.' },
+        INVALID_TIME_FORMAT: { status: 400, message: 'Format jam reservasi tidak valid.' },
         INVALID_TIME_RANGE: { status: 400, message: 'Waktu selesai harus setelah waktu mulai.' },
         DATE_IN_PAST: { status: 400, message: 'Tanggal reservasi tidak boleh di masa lalu.' },
         RESERVATION_CONFLICT: { status: 409, message: 'Sudah ada reservasi lain di slot waktu tersebut.' },
@@ -87,12 +101,20 @@ export class ReservationController {
 
   async getById(req: Request, res: Response) {
     try {
-      const id = Number(req.params.Id);
-      const reservation = await reservationService.getById(id);
+      const id = parsePositiveInt(req.params.Id);
+      if (!id) {
+        res.status(400).json({ Message: 'ID reservasi harus berupa bilangan bulat positif.' });
+        return;
+      }
+      const reservation = await reservationService.getById(id, req.user!.UserId, req.user!.Role);
       res.json({ Data: reservation });
     } catch (err: any) {
       if (err.message === 'RESERVATION_NOT_FOUND') {
         res.status(404).json({ Message: 'Reservasi tidak ditemukan.' });
+        return;
+      }
+      if (err.message === 'NOT_OWNER') {
+        res.status(403).json({ Message: 'Anda tidak memiliki akses untuk melihat reservasi ini.' });
         return;
       }
       res.status(500).json({ Message: 'Gagal memuat detail reservasi.' });
@@ -101,9 +123,13 @@ export class ReservationController {
 
   async update(req: Request, res: Response) {
     try {
-      const id = Number(req.params.Id);
+      const id = parsePositiveInt(req.params.Id);
+      if (!id) {
+        res.status(400).json({ Message: 'ID reservasi harus berupa bilangan bulat positif.' });
+        return;
+      }
       const { PartySize, Purpose } = req.body;
-      const result = await reservationService.update(id, req.user!.UserId, { PartySize, Purpose });
+      const result = await reservationService.update(id, req.user!.UserId, { PartySize, Purpose }, req.user!.Role);
 
       logger.info('Reservasi berhasil diperbarui', {
         requestId: req.requestId,
@@ -137,8 +163,12 @@ export class ReservationController {
 
   async cancel(req: Request, res: Response) {
     try {
-      const id = Number(req.params.Id);
-      const result = await reservationService.cancel(id, req.user!.UserId);
+      const id = parsePositiveInt(req.params.Id);
+      if (!id) {
+        res.status(400).json({ Message: 'ID reservasi harus berupa bilangan bulat positif.' });
+        return;
+      }
+      const result = await reservationService.cancel(id, req.user!.UserId, req.user!.Role);
 
       logger.info('Reservasi berhasil dibatalkan', {
         requestId: req.requestId,
@@ -170,8 +200,12 @@ export class ReservationController {
 
   async earlyEnd(req: Request, res: Response) {
     try {
-      const id = Number(req.params.Id);
-      const result = await reservationService.earlyEnd(id, req.user!.UserId);
+      const id = parsePositiveInt(req.params.Id);
+      if (!id) {
+        res.status(400).json({ Message: 'ID reservasi harus berupa bilangan bulat positif.' });
+        return;
+      }
+      const result = await reservationService.earlyEnd(id, req.user!.UserId, req.user!.Role);
 
       logger.info('Reservasi diakhiri lebih awal (ruangan dibebaskan)', {
         requestId: req.requestId,
@@ -203,8 +237,16 @@ export class ReservationController {
 
   async getFacilityReservations(req: Request, res: Response) {
     try {
-      const facilityId = Number(req.params.Id);
+      const facilityId = parsePositiveInt(req.params.Id);
+      if (!facilityId) {
+        res.status(400).json({ Message: 'ID fasilitas harus berupa bilangan bulat positif.' });
+        return;
+      }
       const date = req.query.date as string | undefined;
+      if (date !== undefined && !isValidDateString(date)) {
+        res.status(400).json({ Message: 'Format tanggal tidak valid (gunakan YYYY-MM-DD).' });
+        return;
+      }
       const reservations = await reservationService.getFacilityReservations(facilityId, date);
       res.json({ Data: reservations, Total: reservations.length });
     } catch {

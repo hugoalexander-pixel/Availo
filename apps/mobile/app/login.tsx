@@ -38,7 +38,7 @@ export default function LoginScreen() {
   async function handleLogin() {
     setErrorMessage(null);
 
-    const cleanEmail = email.trim();
+    const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
       setErrorMessage("Email dan password wajib diisi.");
       return;
@@ -80,7 +80,7 @@ export default function LoginScreen() {
       setPassword("password123");
     } else {
       setEmail("pengelola@kampus.ac.id");
-      setPassword("adminpass123");
+      setPassword("password123");
     }
     setErrorMessage(null);
   }
@@ -88,7 +88,7 @@ export default function LoginScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.flex}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <Stack.Screen options={{ title: "Masuk ke Availo", headerShown: false }} />
       <ScrollView

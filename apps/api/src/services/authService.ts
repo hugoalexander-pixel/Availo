@@ -1,18 +1,22 @@
 import prisma from '../utils/prisma';
 import { hashPassword, comparePassword } from '../utils/password';
 import { generateToken } from '../utils/jwt';
+import { normalizeEmail } from '../utils/validation';
 import { Role } from '@prisma/client';
 
 export class AuthService {
-  async register(name: string, email: string, password: string, role: Role = Role.MAHASISWA) {
-    const existing = await prisma.user.findUnique({ where: { Email: email } });
+  async register(name: string, email: string, password: string) {
+    const normalizedEmail = normalizeEmail(email);
+    const trimmedName = name.trim();
+
+    const existing = await prisma.user.findUnique({ where: { Email: normalizedEmail } });
     if (existing) {
       throw new Error('EMAIL_EXISTS');
     }
 
     const hashedPassword = await hashPassword(password);
     const user = await prisma.user.create({
-      data: { Name: name, Email: email, Password: hashedPassword, Role: role },
+      data: { Name: trimmedName, Email: normalizedEmail, Password: hashedPassword, Role: Role.MAHASISWA },
     });
 
     const token = generateToken({ UserId: user.Id, Email: user.Email, Role: user.Role });
@@ -23,7 +27,8 @@ export class AuthService {
   }
 
   async login(email: string, password: string) {
-    const user = await prisma.user.findUnique({ where: { Email: email } });
+    const normalizedEmail = normalizeEmail(email);
+    const user = await prisma.user.findUnique({ where: { Email: normalizedEmail } });
     if (!user) {
       throw new Error('INVALID_CREDENTIALS');
     }

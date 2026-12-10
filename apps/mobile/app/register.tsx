@@ -15,7 +15,7 @@ import { Stack, router } from "expo-router";
 import { apiClient, ApiError, NetworkError } from "../src/services/ApiClient";
 import { saveAuthSession } from "../src/services/AuthStorage";
 import { Colors, Spacing, FontSize, BorderRadius } from "../src/constants/Theme";
-import { Role, User } from "../src/types/Models";
+import { User } from "../src/types/Models";
 
 interface RegisterResponse {
   Data: {
@@ -38,7 +38,6 @@ export default function RegisterScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [role, setRole] = useState<Role>("MAHASISWA");
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
 
@@ -78,9 +77,8 @@ export default function RegisterScreen() {
     try {
       const res = await apiClient.post<RegisterResponse>("/auth/register", {
         Name: name.trim(),
-        Email: email.trim(),
+        Email: email.trim().toLowerCase(),
         Password: password,
-        Role: role,
       });
 
       await saveAuthSession(res.Data.Token, res.Data.User);
@@ -103,7 +101,7 @@ export default function RegisterScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.flex}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <Stack.Screen
         options={{
@@ -201,49 +199,6 @@ export default function RegisterScreen() {
             {errors.confirmPassword && (
               <Text style={styles.errorText}>{errors.confirmPassword}</Text>
             )}
-          </View>
-
-          <View style={styles.fieldGroup}>
-            <Text style={styles.label}>Peran Pengguna (Role)</Text>
-            <View style={styles.roleContainer}>
-              <TouchableOpacity
-                style={[
-                  styles.roleOption,
-                  role === "MAHASISWA" && styles.roleOptionSelected,
-                ]}
-                onPress={() => setRole("MAHASISWA")}
-                disabled={loading}
-              >
-                <Text style={styles.roleIcon}>🎓</Text>
-                <Text
-                  style={[
-                    styles.roleText,
-                    role === "MAHASISWA" && styles.roleTextSelected,
-                  ]}
-                >
-                  Mahasiswa
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.roleOption,
-                  role === "PENGELOLA" && styles.roleOptionSelected,
-                ]}
-                onPress={() => setRole("PENGELOLA")}
-                disabled={loading}
-              >
-                <Text style={styles.roleIcon}>🏢</Text>
-                <Text
-                  style={[
-                    styles.roleText,
-                    role === "PENGELOLA" && styles.roleTextSelected,
-                  ]}
-                >
-                  Pengelola
-                </Text>
-              </TouchableOpacity>
-            </View>
           </View>
 
           <TouchableOpacity
