@@ -16,6 +16,7 @@ import { apiClient, ApiError, NetworkError } from "../src/services/ApiClient";
 import { saveAuthSession } from "../src/services/AuthStorage";
 import { Colors, Spacing, FontSize, BorderRadius } from "../src/constants/Theme";
 import { User } from "../src/types/Models";
+import { normalizeEmail, validateRegisterFields } from "../src/utils/validation";
 
 interface RegisterResponse {
   Data: {
@@ -39,45 +40,33 @@ export default function RegisterScreen() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<FormErrors>({});
+  const [generalError, setGeneralError] = useState<string | null>(null);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [submitted, setSubmitted] = useState(false);
 
-  function validate(): boolean {
-    const newErrors: FormErrors = {};
+  const fieldErrors = validateRegisterFields({ name, email, password, confirmPassword });
+  const errors = {
+    name: (touched.name || submitted) ? fieldErrors.name : undefined,
+    email: (touched.email || submitted) ? fieldErrors.email : undefined,
+    password: (touched.password || submitted) ? fieldErrors.password : undefined,
+    confirmPassword: (touched.confirmPassword || submitted) ? fieldErrors.confirmPassword : undefined,
+    general: generalError || undefined,
+  };
 
-    if (!name.trim()) {
-      newErrors.name = "Nama lengkap wajib diisi.";
-    }
-
-    const emailTrim = email.trim();
-    if (!emailTrim) {
-      newErrors.email = "Email kampus wajib diisi.";
-    } else if (!emailTrim.includes("@") || !emailTrim.includes(".")) {
-      newErrors.email = "Format email tidak valid.";
-    }
-
-    if (!password) {
-      newErrors.password = "Password wajib diisi.";
-    } else if (password.length < 8) {
-      newErrors.password = "Password minimal 8 karakter.";
-    }
-
-    if (password !== confirmPassword) {
-      newErrors.confirmPassword = "Konfirmasi password tidak cocok.";
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+  function markTouched(field: string) {
+    setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
   }
 
   async function handleRegister() {
-    if (!validate()) return;
+    setSubmitted(true);
+    setGeneralError(null);
+    if (Object.keys(fieldErrors).length > 0) return;
 
     setLoading(true);
-    setErrors({});
     try {
       const res = await apiClient.post<RegisterResponse>("/auth/register", {
         Name: name.trim(),
-        Email: email.trim().toLowerCase(),
+        Email: normalizeEmail(email),
         Password: password,
       });
 
@@ -87,11 +76,11 @@ export default function RegisterScreen() {
       ]);
     } catch (err: any) {
       if (err instanceof ApiError) {
-        setErrors({ general: err.message });
+        setGeneralError(err.message);
       } else if (err instanceof NetworkError) {
-        setErrors({ general: err.message });
+        setGeneralError(err.message);
       } else {
-        setErrors({ general: "Terjadi kesalahan saat pendaftaran. Silakan coba lagi." });
+        setGeneralError("Terjadi kesalahan saat pendaftaran. Silakan coba lagi.");
       }
     } finally {
       setLoading(false);
@@ -136,8 +125,10 @@ export default function RegisterScreen() {
               value={name}
               onChangeText={(v) => {
                 setName(v);
-                if (errors.name) setErrors((p) => ({ ...p, name: undefined }));
+                markTouched("name");
+                setGeneralError(null);
               }}
+              onBlur={() => markTouched("name")}
               editable={!loading}
             />
             {errors.name && <Text style={styles.errorText}>{errors.name}</Text>}
@@ -152,8 +143,10 @@ export default function RegisterScreen() {
               value={email}
               onChangeText={(v) => {
                 setEmail(v);
-                if (errors.email) setErrors((p) => ({ ...p, email: undefined }));
+                markTouched("email");
+                setGeneralError(null);
               }}
+              onBlur={() => markTouched("email")}
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
@@ -171,8 +164,10 @@ export default function RegisterScreen() {
               value={password}
               onChangeText={(v) => {
                 setPassword(v);
-                if (errors.password) setErrors((p) => ({ ...p, password: undefined }));
+                markTouched("password");
+                setGeneralError(null);
               }}
+              onBlur={() => markTouched("password")}
               secureTextEntry
               autoCapitalize="none"
               editable={!loading}
@@ -189,9 +184,10 @@ export default function RegisterScreen() {
               value={confirmPassword}
               onChangeText={(v) => {
                 setConfirmPassword(v);
-                if (errors.confirmPassword)
-                  setErrors((p) => ({ ...p, confirmPassword: undefined }));
+                markTouched("confirmPassword");
+                setGeneralError(null);
               }}
+              onBlur={() => markTouched("confirmPassword")}
               secureTextEntry
               autoCapitalize="none"
               editable={!loading}

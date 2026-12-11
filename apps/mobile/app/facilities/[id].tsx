@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
+  RefreshControl,
 } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { apiClient, NetworkError } from "../../src/services/ApiClient";
@@ -16,7 +17,9 @@ import {
   FontSize,
   BorderRadius,
   getFacilityStatusStyle,
+  getReservationStatusStyle,
 } from "../../src/constants/Theme";
+import { formatDate, formatTime } from "../../src/utils/dateTime";
 import LoadingView from "../../src/components/LoadingView";
 import ErrorView from "../../src/components/ErrorView";
 
@@ -24,30 +27,39 @@ export default function FacilityDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [facility, setFacility] = useState<Facility | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [watching, setWatching] = useState(false);
 
-  async function loadDetail() {
+  async function loadDetail(isRefresh = false) {
     if (!id) return;
     setError(null);
-    setLoading(true);
+    if (!isRefresh) setLoading(true);
     try {
       const res = await apiClient.get<{ Data: Facility }>(`/facilities/${id}`);
       setFacility(res.Data);
     } catch (err: any) {
-      if (err instanceof NetworkError) {
+      if (isRefresh) {
+        Alert.alert("Gagal Memuat Ulang", err?.message || "Periksa koneksi Anda.");
+      } else if (err instanceof NetworkError) {
         setError(err.message);
       } else {
         setError(err?.message || "Gagal memuat detail fasilitas.");
       }
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }
 
   useEffect(() => {
     loadDetail();
   }, [id]);
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    loadDetail(true);
+  };
 
   async function handleWatchFacility() {
     if (!facility) return;
@@ -80,7 +92,7 @@ export default function FacilityDetailScreen() {
         <Stack.Screen options={{ title: "Detail Fasilitas" }} />
         <ErrorView
           message={error || "Fasilitas tidak ditemukan."}
-          onRetry={loadDetail}
+          onRetry={() => loadDetail()}
         />
       </>
     );
@@ -102,6 +114,14 @@ export default function FacilityDetailScreen() {
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            colors={[Colors.primary]}
+            tintColor={Colors.primary}
+          />
+        }
       >
         {/* Status Card Banner */}
         <View style={[styles.statusBanner, { backgroundColor: statusStyle.bg }]}>
@@ -161,6 +181,37 @@ export default function FacilityDetailScreen() {
             </View>
           </View>
         )}
+
+        {/* Jadwal Terpakai (hanya tanggal, jam, status — tanpa info pribadi) */}
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionHeader}>Jadwal Terpakai (Aktif & Mendatang)</Text>
+          {facility.Reservations && facility.Reservations.length > 0 ? (
+            <View style={styles.scheduleList}>
+              {facility.Reservations.map((slot) => {
+                const slotStatus = getReservationStatusStyle(slot.Status);
+                return (
+                  <View key={slot.Id} style={styles.scheduleItem}>
+                    <View style={styles.scheduleTimeCol}>
+                      <Text style={styles.scheduleDate}>{formatDate(slot.Date)}</Text>
+                      <Text style={styles.scheduleTime}>
+                        🕐 {formatTime(slot.StartTime)} - {formatTime(slot.EndTime)}
+                      </Text>
+                    </View>
+                    <View style={[styles.scheduleBadge, { backgroundColor: slotStatus.bg }]}>
+                      <Text style={[styles.scheduleBadgeText, { color: slotStatus.text }]}>
+                        {slotStatus.label}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          ) : (
+            <Text style={styles.emptyScheduleText}>
+              Belum ada jadwal reservasi aktif — ruangan bebas digunakan.
+            </Text>
+          )}
+        </View>
 
         {/* Watch Notification Action if in use */}
         {facility.Status === "SEDANG_DIGUNAKAN" && (
@@ -295,6 +346,46 @@ const styles = StyleSheet.create({
     fontSize: FontSize.xs,
     color: Colors.textSecondary,
     fontWeight: "600",
+  },
+  scheduleList: {
+    gap: Spacing.sm,
+  },
+  scheduleItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: Colors.surfaceElevated,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.sm,
+  },
+  scheduleTimeCol: {
+    flex: 1,
+    marginRight: Spacing.sm,
+  },
+  scheduleDate: {
+    fontSize: FontSize.sm,
+    fontWeight: "600",
+    color: Colors.text,
+  },
+  scheduleTime: {
+    fontSize: FontSize.xs,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  scheduleBadge: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: BorderRadius.full,
+  },
+  scheduleBadgeText: {
+    fontSize: FontSize.xs,
+    fontWeight: "700",
+  },
+  emptyScheduleText: {
+    fontSize: FontSize.sm,
+    color: Colors.textSecondary,
+    fontStyle: "italic",
   },
   watchButton: {
     backgroundColor: Colors.warningLight,

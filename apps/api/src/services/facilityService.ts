@@ -67,7 +67,13 @@ export class FacilityService {
           where: {
             Status: { in: [ReservationStatus.UPCOMING, ReservationStatus.ACTIVE] },
           },
-          include: { User: { select: { Id: true, Name: true } } },
+          select: {
+            Id: true,
+            Date: true,
+            StartTime: true,
+            EndTime: true,
+            Status: true,
+          },
           orderBy: { StartTime: 'asc' },
         },
       },
@@ -98,8 +104,6 @@ export class FacilityService {
         StartTime: r.StartTime,
         EndTime: r.EndTime,
         Status: r.Status,
-        PartySize: r.PartySize,
-        User: r.User,
       })),
     };
   }

@@ -132,4 +132,35 @@ describe('US-2: Pencarian & Filter Fasilitas', () => {
     expect(result[0].Amenities).toEqual([{ Id: 1, Name: 'Whiteboard', Icon: '📝' }]);
     expect(result[0].Status).toBe('TERSEDIA');
   });
+
+  test('getById_tidak_membocorkan_data_pribadi_pemesan_pada_jadwal_reservasi', async () => {
+    mockFindUnique.mockResolvedValue({
+      ...sampleFacilities[0],
+      Reservations: [
+        {
+          Id: 10,
+          Date: new Date('2027-02-10'),
+          StartTime: new Date('2027-02-10T10:00:00'),
+          EndTime: new Date('2027-02-10T12:00:00'),
+          Status: 'UPCOMING',
+          PartySize: 6,
+          Purpose: 'Rapat Rahasia',
+          User: { Id: 5, Name: 'Budi' },
+        },
+      ],
+    });
+
+    const result = await facilityService.getById(1);
+
+    expect(result.Reservations).toHaveLength(1);
+    const slot: any = result.Reservations[0];
+    expect(slot.Id).toBe(10);
+    expect(slot.Status).toBe('UPCOMING');
+    expect(slot.Date).toBeDefined();
+    expect(slot.StartTime).toBeDefined();
+    expect(slot.EndTime).toBeDefined();
+    expect(slot.User).toBeUndefined();
+    expect(slot.PartySize).toBeUndefined();
+    expect(slot.Purpose).toBeUndefined();
+  });
 });

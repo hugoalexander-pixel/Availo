@@ -1,0 +1,41 @@
+flowchart LR
+    subgraph Mobile["Aplikasi Mobile (React Native Expo)"]
+        UI["Layar Expo Router (Login, Cari Ruang, Detail, Reservasi, Edit, Notifikasi, Profil)"]
+        ValidasiClient["Validasi Input Real-Time (validation.ts & dateTime.ts)"]
+        SecureStore["Expo SecureStore (Token JWT & Sesi User)"]
+        LocalStorage["AsyncStorage (Foto Kondisi Ruangan)"]
+        LocalNotif["Expo Notifications (Pengingat Lokal)"]
+        Camera["Expo ImagePicker (Kamera & Galeri)"]
+        ApiClient["ApiClient (HTTP + Header Bearer + Penanganan 401 Terpusat)"]
+
+        UI --> ValidasiClient
+        UI --> Camera
+        Camera --> LocalStorage
+        UI --> LocalNotif
+        UI --> ApiClient
+        ApiClient <--> SecureStore
+    end
+
+    subgraph Backend["Backend REST API (Node.js + Express)"]
+        AuthMW["Auth Middleware (Verifikasi JWT)"]
+        Controllers["Controllers (Auth, Facility, Reservation, Notification, Building)"]
+        ValidasiAPI["Validasi Bersama (validation.ts: ID, Email, Tanggal, Jam)"]
+        Services["Services & Status Calculator (TERSEDIA / AKAN_TERSEDIA / SEDANG_DIGUNAKAN)"]
+        Logger["Winston Logger & Error Handler"]
+
+        Controllers --> ValidasiAPI
+        Controllers --> AuthMW
+        AuthMW --> Services
+        Controllers --> Services
+        Services --> Logger
+    end
+
+    subgraph Data["Lapisan Data"]
+        Prisma["Prisma ORM 6.1 (Query & Select Ketat)"]
+        Postgres[("PostgreSQL 16 (User, Building, Facility, Amenity, Reservation, Notification, FacilityWatch)")]
+
+        Prisma <--> Postgres
+    end
+
+    ApiClient -- "REST JSON + Authorization Bearer JWT" --> Controllers
+    Services <--> Prisma

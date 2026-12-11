@@ -4,14 +4,14 @@ Dokumen ini berisi daftar bug yang ditemukan dan **diverifikasi langsung** melal
 
 ---
 
-## Ringkasan Hasil Pengujian Terbaru (Setelah Fase 2)
+## Ringkasan Hasil Pengujian Terbaru (Setelah Fase 3)
 
 | Komponen | Perintah | Hasil | Catatan |
 | --- | --- | --- | --- |
 | `apps/api` Typecheck | `npx tsc --noEmit` | Lulus (0 error) | — |
-| `apps/api` Unit Tests | `npm test` (Jest) | **51/51 lulus** (7 suite) | Termasuk 10 test regresi baru di `apps/api/tests/bugFixes.test.ts` |
+| `apps/api` Unit Tests | `npm test` (Jest) | **52/52 lulus** (7 suite) | Termasuk 10 test regresi di `bugFixes.test.ts` + 1 test anti-kebocoran data di `facility.test.ts` |
 | `apps/mobile` Typecheck | `npx tsc --noEmit` | Lulus (0 error) | — |
-| `apps/mobile` Scripts | `tsx scripts/test-persistence.ts` & `tsx scripts/test-business-rules.ts` | **Lulus** (6 tahap persistensi + 33/33 business rules) | Termasuk Suite 7 baru untuk validasi & formatting tanggal/jam (`dateTime.ts`) |
+| `apps/mobile` Scripts | `tsx scripts/test-persistence.ts` & `tsx scripts/test-business-rules.ts` | **Lulus** (6 tahap persistensi + **42/42** business rules) | Termasuk Suite 8 untuk helper validasi real-time bersama (`validation.ts`) |
 | Alur Utama & Kondisi Tepi API (in-process HTTP + mock Prisma) | `register -> login -> facilities -> create -> early-end` + 7 kasus tepi | **Lulus** (`201 -> 200 -> 200 -> 201 -> 200`; `2a..2g` mengembalikan `201 MAHASISWA`, `400`, `409`, `400`, `400`, `403`, `401`) | Docker Desktop / PostgreSQL tidak aktif di mesin saat pengujian, sehingga belum diuji terhadap DB PostgreSQL nyata |
 
 ---
@@ -31,3 +31,14 @@ Dokumen ini berisi daftar bug yang ditemukan dan **diverifikasi langsung** melal
 | **BUG-09** | `apps/mobile/app/create.tsx`, `apps/mobile/app/edit/[id].tsx` | Input tanggal `2026-99-99` atau jam `25:99` di form reservasi. | **Sebelum:** Lolos validasi regex klien.<br>**Sesudah:** Ditolak di klien oleh `isValidDateString` & `isValidTimeString` sebelum request dikirim. | **Medium** | **Fixed** | `apps/mobile/src/utils/dateTime.ts`, `apps/mobile/app/create.tsx`, `apps/mobile/app/edit/[id].tsx` | `apps/mobile/scripts/test-business-rules.ts` (Suite 7: `isValidDateString` & `isValidTimeString`) |
 | **BUG-10** | `apps/mobile/app/login.tsx`, `register.tsx`, `create.tsx`, `edit/[id].tsx` | Fokus ke input bagian bawah pada Android. | **Sebelum:** `KeyboardAvoidingView` `behavior={undefined}` di Android.<br>**Sesudah:** Menggunakan `behavior={Platform.OS === "ios" ? "padding" : "height"}`. | **Low** | **Fixed** | `apps/mobile/app/login.tsx`, `register.tsx`, `create.tsx`, `edit/[id].tsx` | `npx tsc --noEmit` (`apps/mobile`) lulus |
 | **BUG-11** | `apps/mobile/app/facilities/index.tsx` | Mengetik kata kunci pencarian fasilitas. | **Sebelum:** Memicu request API di setiap ketikan huruf.<br>**Sesudah:** Menambahkan debounce `300ms` (`debouncedSearch`) sebelum memanggil API. | **Low** | **Fixed** | `apps/mobile/app/facilities/index.tsx` | `npx tsc --noEmit` (`apps/mobile`) lulus |
+
+---
+
+## Fitur Baru (Fase 3 — Small Features)
+
+| Fitur | Ringkasan Implementasi | File Diubah / Ditambah | Penanganan Loading / Error / Empty & Test |
+| --- | --- | --- | --- |
+| **1. Filter Cepat "Tersedia Sekarang"** | Chip toggle `🟢 Tersedia Sekarang` pada daftar fasilitas yang bekerja bersama pencarian teks dan filter tipe ruangan, disertai indikator jumlah hasil. | `apps/mobile/app/facilities/index.tsx` | *Loading:* `LoadingView`; *Error:* `ErrorView` + retry; *Empty:* `EmptyView` (*"Tidak Ada Ruangan Tersedia"*) + tombol reset semua filter. |
+| **2. Jadwal Terpakai & Pull-to-Refresh Detail Fasilitas** | Menampilkan kartu **"Jadwal Terpakai (Aktif & Mendatang)"** (hanya tanggal, jam mulai-selesai, dan status — tanpa nama pemesan/Purpose/PartySize) serta `RefreshControl` pada detail fasilitas. Backend `getById` dipangkas dengan `select` ketat agar field pribadi tidak ikut terkirim. | `apps/api/src/services/facilityService.ts`, `apps/api/src/utils/statusCalculator.ts`, `apps/api/tests/facility.test.ts`, `apps/mobile/src/types/Models.ts`, `apps/mobile/app/facilities/[id].tsx` | *Loading:* `LoadingView` & `RefreshControl`; *Error:* `ErrorView` / `Alert` saat refresh; *Empty:* pesan ramah saat tidak ada jadwal aktif. Test API: `getById_tidak_membocorkan_data_pribadi_pemesan_pada_jadwal_reservasi`. |
+| **3. Validasi Input Real-Time (Inline)** | Satu sumber aturan validasi bersama (`validation.ts`) yang selaras dengan backend (`apps/api/src/utils/validation.ts`), menampilkan error inline hanya setelah field disentuh (`touched`) atau saat submit pada form registrasi, buat reservasi, dan ubah reservasi. | `apps/mobile/src/utils/validation.ts`, `apps/mobile/app/register.tsx`, `apps/mobile/app/create.tsx`, `apps/mobile/app/edit/[id].tsx`, `apps/mobile/scripts/test-business-rules.ts` | *Loading:* `ActivityIndicator` & disable input saat submit; *Error:* pesan inline per-field + banner `generalError`; *Empty:* penandaan field wajib kosong setelah disentuh/submit. Test mobile: Suite 8 (`validation.ts`). |
+

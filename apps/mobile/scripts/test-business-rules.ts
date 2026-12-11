@@ -223,6 +223,46 @@ async function runTestSuite() {
   assertTest("formatTime memformat ISO time menjadi HH:MM", /^\d{2}:\d{2}$/.test(formatTime("2027-02-10T10:30:00")));
   console.log("");
 
+  // --- SUITE 8: SHARED REAL-TIME VALIDATION HELPER (FASE 3) ---
+  console.log("▶ SUITE 8: Validasi Real-Time Bersama (validation.ts)");
+  const {
+    validateRegisterFields,
+    validateCreateReservationFields,
+    validatePartySizeAndPurpose,
+  } = await import("../src/utils/validation");
+
+  const regErr = validateRegisterFields({
+    name: "   ",
+    email: "bukan-email",
+    password: "123",
+    confirmPassword: "456",
+  });
+  assertTest("Register validation menolak nama spasi-saja", !!regErr.name);
+  assertTest("Register validation menolak email tidak valid", !!regErr.email);
+  assertTest("Register validation menolak password < 8 karakter", !!regErr.password);
+  assertTest("Register validation menolak konfirmasi password berbeda", !!regErr.confirmPassword);
+
+  const createErr = validateCreateReservationFields({
+    facilityId: 1,
+    date: "2027-99-99",
+    startTime: "25:00",
+    endTime: "11:00",
+    partySize: "15",
+    purpose: "",
+    maxCapacity: 8,
+  });
+  assertTest("Create validation menolak tanggal 2027-99-99", !!createErr.Date);
+  assertTest("Create validation menolak jam 25:00", !!createErr.StartTime);
+  assertTest("Create validation menolak peserta > kapasitas", !!createErr.PartySize);
+  assertTest("Create validation menolak tujuan kosong", !!createErr.Purpose);
+
+  const editOk = validatePartySizeAndPurpose({
+    partySize: "4",
+    purpose: "Diskusi kelompok",
+  });
+  assertTest("Edit validation lolos jika peserta & tujuan valid", Object.keys(editOk).length === 0);
+  console.log("");
+
   console.log("==========================================================");
   console.log(`  🎉 HASIL: SEMUA ${passed}/${total} PENGUJIAN BISNIS & FITUR LULUS!`);
   console.log("==========================================================");

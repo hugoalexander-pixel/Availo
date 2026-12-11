@@ -19,7 +19,7 @@ import { takePhotoWithCamera, pickPhotoFromGallery } from "../src/services/Camer
 import { scheduleReservationReminder } from "../src/services/NotificationService";
 import { saveReservationPhoto } from "../src/services/ReservationPhotoStorage";
 import { Colors, Spacing, FontSize, BorderRadius } from "../src/constants/Theme";
-import { isValidDateString, isValidTimeString } from "../src/utils/dateTime";
+import { validateCreateReservationFields } from "../src/utils/validation";
 import LoadingView from "../src/components/LoadingView";
 
 interface FormErrors {
@@ -58,7 +58,9 @@ export default function CreateReservationScreen() {
 
   const [showFacilityPicker, setShowFacilityPicker] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errors, setErrors] = useState<FormErrors>({});
+  const [generalError, setGeneralError] = useState<string | null>(null);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
     async function fetchFacilities() {
@@ -79,44 +81,28 @@ export default function CreateReservationScreen() {
 
   const selectedFacility = facilities.find((f) => f.Id === selectedFacilityId);
 
-  function validate(): boolean {
-    const newErrors: FormErrors = {};
+  const fieldErrors = validateCreateReservationFields({
+    facilityId: selectedFacilityId,
+    date,
+    startTime,
+    endTime,
+    partySize,
+    purpose,
+    maxCapacity: selectedFacility?.Capacity,
+  });
 
-    if (!selectedFacilityId) {
-      newErrors.FacilityId = "Pilih ruangan fasilitas terlebih dahulu.";
-    }
+  const errors: FormErrors = {
+    FacilityId: (touched.FacilityId || submitted) ? fieldErrors.FacilityId : undefined,
+    Date: (touched.Date || submitted) ? fieldErrors.Date : undefined,
+    StartTime: (touched.StartTime || submitted) ? fieldErrors.StartTime : undefined,
+    EndTime: (touched.EndTime || submitted) ? fieldErrors.EndTime : undefined,
+    PartySize: (touched.PartySize || submitted) ? fieldErrors.PartySize : undefined,
+    Purpose: (touched.Purpose || submitted) ? fieldErrors.Purpose : undefined,
+    general: generalError || undefined,
+  };
 
-    if (!date.trim() || !isValidDateString(date)) {
-      newErrors.Date = "Tanggal tidak valid. Gunakan format YYYY-MM-DD (contoh: 2026-11-01)";
-    }
-
-    const startValid = isValidTimeString(startTime);
-    const endValid = isValidTimeString(endTime);
-    if (!startValid) {
-      newErrors.StartTime = "Format jam tidak valid (00:00 - 23:59)";
-    }
-
-    if (!endValid) {
-      newErrors.EndTime = "Format jam tidak valid (00:00 - 23:59)";
-    }
-
-    if (startValid && endValid && startTime.trim() >= endTime.trim()) {
-      newErrors.EndTime = "Jam selesai harus setelah jam mulai.";
-    }
-
-    const sizeNum = Number(partySize);
-    if (!partySize || isNaN(sizeNum) || !Number.isInteger(sizeNum) || sizeNum < 1) {
-      newErrors.PartySize = "Jumlah peserta minimal 1 orang.";
-    } else if (selectedFacility && sizeNum > selectedFacility.Capacity) {
-      newErrors.PartySize = `Maksimal kapasitas ruangan adalah ${selectedFacility.Capacity} orang.`;
-    }
-
-    if (!purpose.trim()) {
-      newErrors.Purpose = "Tujuan reservasi wajib diisi.";
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+  function markTouched(field: string) {
+    setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
   }
 
   function handlePickPhoto() {
@@ -148,10 +134,11 @@ export default function CreateReservationScreen() {
   }
 
   async function handleSubmit() {
-    if (!validate()) return;
+    setSubmitted(true);
+    setGeneralError(null);
+    if (Object.keys(fieldErrors).length > 0) return;
 
     setIsSubmitting(true);
-    setErrors({});
 
     try {
       const payload = {
@@ -189,11 +176,11 @@ export default function CreateReservationScreen() {
       );
     } catch (err: any) {
       if (err instanceof ApiError) {
-        setErrors({ general: err.message });
+        setGeneralError(err.message);
       } else if (err instanceof NetworkError) {
-        setErrors({ general: err.message });
+        setGeneralError(err.message);
       } else {
-        setErrors({ general: "Gagal membuat reservasi. Periksa koneksi ke server." });
+        setGeneralError("Gagal membuat reservasi. Periksa koneksi ke server.");
       }
     } finally {
       setIsSubmitting(false);
@@ -256,7 +243,7 @@ export default function CreateReservationScreen() {
                   onPress={() => {
                     setSelectedFacilityId(f.Id);
                     setShowFacilityPicker(false);
-                    if (errors.FacilityId) setErrors((p) => ({ ...p, FacilityId: undefined }));
+                    markTouched("FacilityId");
                   }}
                 >
                   <Text
@@ -284,8 +271,9 @@ export default function CreateReservationScreen() {
             value={date}
             onChangeText={(v) => {
               setDate(v);
-              if (errors.Date) setErrors((p) => ({ ...p, Date: undefined }));
+              markTouched("Date");
             }}
+            onBlur={() => markTouched("Date")}
             keyboardType="numbers-and-punctuation"
           />
           {errors.Date && <Text style={styles.errorText}>{errors.Date}</Text>}
@@ -302,8 +290,9 @@ export default function CreateReservationScreen() {
               value={startTime}
               onChangeText={(v) => {
                 setStartTime(v);
-                if (errors.StartTime) setErrors((p) => ({ ...p, StartTime: undefined }));
+                markTouched("StartTime");
               }}
+              onBlur={() => markTouched("StartTime")}
               keyboardType="numbers-and-punctuation"
             />
             {errors.StartTime && <Text style={styles.errorText}>{errors.StartTime}</Text>}
@@ -320,8 +309,9 @@ export default function CreateReservationScreen() {
               value={endTime}
               onChangeText={(v) => {
                 setEndTime(v);
-                if (errors.EndTime) setErrors((p) => ({ ...p, EndTime: undefined }));
+                markTouched("EndTime");
               }}
+              onBlur={() => markTouched("EndTime")}
               keyboardType="numbers-and-punctuation"
             />
             {errors.EndTime && <Text style={styles.errorText}>{errors.EndTime}</Text>}
@@ -340,8 +330,9 @@ export default function CreateReservationScreen() {
             value={partySize}
             onChangeText={(v) => {
               setPartySize(v);
-              if (errors.PartySize) setErrors((p) => ({ ...p, PartySize: undefined }));
+              markTouched("PartySize");
             }}
+            onBlur={() => markTouched("PartySize")}
             keyboardType="number-pad"
           />
           {errors.PartySize && <Text style={styles.errorText}>{errors.PartySize}</Text>}
@@ -357,8 +348,9 @@ export default function CreateReservationScreen() {
             value={purpose}
             onChangeText={(v) => {
               setPurpose(v);
-              if (errors.Purpose) setErrors((p) => ({ ...p, Purpose: undefined }));
+              markTouched("Purpose");
             }}
+            onBlur={() => markTouched("Purpose")}
             multiline
             numberOfLines={3}
             textAlignVertical="top"

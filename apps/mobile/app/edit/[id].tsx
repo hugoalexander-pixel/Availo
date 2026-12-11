@@ -16,6 +16,7 @@ import { apiClient, ApiError, NetworkError } from "../../src/services/ApiClient"
 import { Reservation } from "../../src/types/Models";
 import { Colors, Spacing, FontSize, BorderRadius } from "../../src/constants/Theme";
 import { formatDate, formatTime } from "../../src/utils/dateTime";
+import { validatePartySizeAndPurpose } from "../../src/utils/validation";
 import LoadingView from "../../src/components/LoadingView";
 import ErrorView from "../../src/components/ErrorView";
 
@@ -27,6 +28,18 @@ export default function EditReservationScreen() {
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [submitted, setSubmitted] = useState(false);
+
+  const fieldErrors = validatePartySizeAndPurpose({ partySize, purpose });
+  const visibleErrors = {
+    PartySize: (touched.PartySize || submitted) ? fieldErrors.PartySize : undefined,
+    Purpose: (touched.Purpose || submitted) ? fieldErrors.Purpose : undefined,
+  };
+
+  function markTouched(field: string) {
+    setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+  }
 
   useEffect(() => {
     async function loadReservation() {
@@ -54,18 +67,10 @@ export default function EditReservationScreen() {
 
   async function handleSave() {
     if (!id || !reservation) return;
+    setSubmitted(true);
+    if (Object.keys(fieldErrors).length > 0) return;
 
     const sizeNum = Number(partySize);
-    if (!partySize || isNaN(sizeNum) || !Number.isInteger(sizeNum) || sizeNum < 1) {
-      Alert.alert("Validasi Gagal", "Jumlah peserta harus berupa bilangan bulat minimal 1 orang.");
-      return;
-    }
-
-    if (!purpose.trim()) {
-      Alert.alert("Validasi Gagal", "Tujuan penggunaan ruangan wajib diisi.");
-      return;
-    }
-
     setIsSubmitting(true);
     try {
       await apiClient.patch(`/reservations/${id}`, {
@@ -146,29 +151,43 @@ export default function EditReservationScreen() {
           <View style={styles.fieldGroup}>
             <Text style={styles.label}>Jumlah Peserta</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, visibleErrors.PartySize && styles.inputError]}
               placeholder="Contoh: 5"
               placeholderTextColor={Colors.textTertiary}
               value={partySize}
-              onChangeText={setPartySize}
+              onChangeText={(v) => {
+                setPartySize(v);
+                markTouched("PartySize");
+              }}
+              onBlur={() => markTouched("PartySize")}
               keyboardType="number-pad"
               editable={!isSubmitting}
             />
+            {visibleErrors.PartySize && (
+              <Text style={styles.errorText}>{visibleErrors.PartySize}</Text>
+            )}
           </View>
 
           <View style={styles.fieldGroup}>
             <Text style={styles.label}>Tujuan Penggunaan</Text>
             <TextInput
-              style={[styles.input, styles.textArea]}
+              style={[styles.input, styles.textArea, visibleErrors.Purpose && styles.inputError]}
               placeholder="Tujuan peminjaman ruangan..."
               placeholderTextColor={Colors.textTertiary}
               value={purpose}
-              onChangeText={setPurpose}
+              onChangeText={(v) => {
+                setPurpose(v);
+                markTouched("Purpose");
+              }}
+              onBlur={() => markTouched("Purpose")}
               multiline
               numberOfLines={4}
               textAlignVertical="top"
               editable={!isSubmitting}
             />
+            {visibleErrors.Purpose && (
+              <Text style={styles.errorText}>{visibleErrors.Purpose}</Text>
+            )}
           </View>
 
           <TouchableOpacity
@@ -264,6 +283,15 @@ const styles = StyleSheet.create({
   textArea: {
     minHeight: 100,
     paddingTop: Spacing.md,
+  },
+  inputError: {
+    borderColor: Colors.error,
+  },
+  errorText: {
+    fontSize: FontSize.xs,
+    color: Colors.error,
+    marginTop: Spacing.xs,
+    marginLeft: Spacing.xs,
   },
   saveButton: {
     backgroundColor: Colors.primary,

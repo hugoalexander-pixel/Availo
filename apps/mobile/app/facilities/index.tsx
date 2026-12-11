@@ -41,6 +41,7 @@ export default function FacilitiesListScreen() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedType, setSelectedType] = useState<FacilityType | undefined>();
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -81,6 +82,10 @@ export default function FacilitiesListScreen() {
     setRefreshing(true);
     loadFacilities();
   };
+
+  const displayedFacilities = onlyAvailable
+    ? facilities.filter((f) => f.Status === "TERSEDIA")
+    : facilities;
 
   const renderFacilityCard = ({ item }: { item: Facility }) => {
     const statusStyle = getFacilityStatusStyle(item.Status);
@@ -173,6 +178,22 @@ export default function FacilitiesListScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.filterScroll}
         >
+          <TouchableOpacity
+            style={[
+              styles.filterPill,
+              onlyAvailable && styles.availablePillSelected,
+            ]}
+            onPress={() => setOnlyAvailable((prev) => !prev)}
+          >
+            <Text
+              style={[
+                styles.filterPillText,
+                onlyAvailable && styles.filterPillTextSelected,
+              ]}
+            >
+              🟢 Tersedia Sekarang
+            </Text>
+          </TouchableOpacity>
           {FACILITY_TYPES.map((t) => {
             const isSelected = selectedType === t.value;
             return (
@@ -205,10 +226,16 @@ export default function FacilitiesListScreen() {
         <ErrorView message={error} onRetry={loadFacilities} />
       ) : (
         <FlatList
-          data={facilities}
+          data={displayedFacilities}
           keyExtractor={(item) => item.Id.toString()}
           renderItem={renderFacilityCard}
           contentContainerStyle={styles.listContainer}
+          ListHeaderComponent={
+            <Text style={styles.resultCountText}>
+              Menampilkan {displayedFacilities.length} ruangan
+              {onlyAvailable ? " (Tersedia Sekarang)" : ""}
+            </Text>
+          }
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -220,12 +247,17 @@ export default function FacilitiesListScreen() {
           ListEmptyComponent={
             <EmptyView
               icon="🔍"
-              title="Ruangan Tidak Ditemukan"
-              subtitle="Coba ubah kata kunci pencarian atau kategori filter."
-              actionLabel="Reset Pencarian"
+              title={onlyAvailable ? "Tidak Ada Ruangan Tersedia" : "Ruangan Tidak Ditemukan"}
+              subtitle={
+                onlyAvailable
+                  ? "Tidak ada ruangan berstatus Tersedia yang cocok dengan filter Anda saat ini."
+                  : "Coba ubah kata kunci pencarian atau kategori filter."
+              }
+              actionLabel="Reset Filter & Pencarian"
               onAction={() => {
                 setSearch("");
                 setSelectedType(undefined);
+                setOnlyAvailable(false);
               }}
             />
           }
@@ -284,6 +316,16 @@ const styles = StyleSheet.create({
   filterPillSelected: {
     backgroundColor: Colors.primary,
     borderColor: Colors.primary,
+  },
+  availablePillSelected: {
+    backgroundColor: Colors.success,
+    borderColor: Colors.success,
+  },
+  resultCountText: {
+    fontSize: FontSize.xs,
+    color: Colors.textSecondary,
+    fontWeight: "600",
+    marginBottom: Spacing.sm,
   },
   filterPillText: {
     fontSize: FontSize.xs,

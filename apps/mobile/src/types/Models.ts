@@ -36,6 +36,14 @@ export interface Building {
   Description?: string | null;
 }
 
+export interface FacilityScheduleSlot {
+  Id: number;
+  Date: string;
+  StartTime: string;
+  EndTime: string;
+  Status: ReservationStatus;
+}
+
 export interface Facility {
   Id: number;
   Name: string;
@@ -47,6 +55,7 @@ export interface Facility {
   Building: Building;
   Amenities: Amenity[];
   Status: FacilityStatus;
+  Reservations?: FacilityScheduleSlot[];
 }
 
 export interface Reservation {

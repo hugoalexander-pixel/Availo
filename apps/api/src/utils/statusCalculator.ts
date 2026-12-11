@@ -3,7 +3,7 @@ import { Reservation, ReservationStatus } from '@prisma/client';
 export type FacilityStatus = 'TERSEDIA' | 'AKAN_TERSEDIA' | 'SEDANG_DIGUNAKAN';
 
 export function calculateFacilityStatus(
-  reservations: Reservation[],
+  reservations: Pick<Reservation, 'Status' | 'StartTime' | 'EndTime'>[],
   now: Date = new Date()
 ): FacilityStatus {
   const activeReservations = reservations.filter(
