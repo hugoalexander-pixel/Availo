@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -14,13 +14,15 @@ import {
 } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { apiClient, ApiError, NetworkError } from "../src/services/ApiClient";
-import { Facility, Reservation } from "../src/types/Models";
+import { Building, Facility, Reservation } from "../src/types/Models";
 import { takePhotoWithCamera, pickPhotoFromGallery } from "../src/services/CameraService";
 import { scheduleReservationReminder } from "../src/services/NotificationService";
 import { saveReservationPhoto } from "../src/services/ReservationPhotoStorage";
 import { Colors, Spacing, FontSize, BorderRadius } from "../src/constants/Theme";
 import { validateCreateReservationFields } from "../src/utils/validation";
+import { getFloorLabel, resolveFacilityFloor } from "../src/utils/facilityFormat";
 import LoadingView from "../src/components/LoadingView";
+import ErrorView from "../src/components/ErrorView";
 
 interface FormErrors {
   FacilityId?: string;
@@ -43,9 +45,13 @@ function getTodayString(): string {
 export default function CreateReservationScreen() {
   const params = useLocalSearchParams<{ facilityId?: string; facilityName?: string }>();
 
+  const [buildings, setBuildings] = useState<Building[]>([]);
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [loadingFacilities, setLoadingFacilities] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
+  const [selectedBuildingId, setSelectedBuildingId] = useState<number | null>(null);
+  const [selectedFloor, setSelectedFloor] = useState<number | null>(null);
   const [selectedFacilityId, setSelectedFacilityId] = useState<number | null>(
     params.facilityId ? Number(params.facilityId) : null
   );
@@ -62,22 +68,84 @@ export default function CreateReservationScreen() {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitted, setSubmitted] = useState(false);
 
-  useEffect(() => {
-    async function fetchFacilities() {
-      try {
-        const res = await apiClient.get<{ Data: Facility[] }>("/facilities");
-        setFacilities(res.Data || []);
-        if (!selectedFacilityId && res.Data && res.Data.length > 0) {
-          setSelectedFacilityId(res.Data[0].Id);
-        }
-      } catch (e) {
-        console.warn("Gagal memuat fasilitas untuk form:", e);
-      } finally {
-        setLoadingFacilities(false);
+  const fetchBuildingsAndFacilities = useCallback(async () => {
+    setLoadingFacilities(true);
+    setFetchError(null);
+    try {
+      const [buildingsRes, facilitiesRes] = await Promise.all([
+        apiClient.get<{ Data: Building[] }>("/buildings"),
+        apiClient.get<{ Data: Facility[] }>("/facilities"),
+      ]);
+
+      const fetchedBuildings = buildingsRes.Data || [];
+      const fetchedFacilities = facilitiesRes.Data || [];
+
+      setBuildings(fetchedBuildings);
+      setFacilities(fetchedFacilities);
+
+      const initialFacilityId = params.facilityId ? Number(params.facilityId) : null;
+      const preselectedFacility = initialFacilityId
+        ? fetchedFacilities.find((f) => f.Id === initialFacilityId)
+        : undefined;
+
+      if (preselectedFacility) {
+        setSelectedBuildingId(preselectedFacility.Building?.Id ?? null);
+        setSelectedFloor(resolveFacilityFloor(preselectedFacility.Floor, preselectedFacility.Name));
+        setSelectedFacilityId(preselectedFacility.Id);
+      } else if (fetchedBuildings.length > 0) {
+        const defaultBuildingId = fetchedBuildings[0].Id;
+        setSelectedBuildingId(defaultBuildingId);
+        const floorsInDefault = Array.from(
+          new Set(
+            fetchedFacilities
+              .filter((f) => f.Building?.Id === defaultBuildingId)
+              .map((f) => resolveFacilityFloor(f.Floor, f.Name))
+          )
+        ).sort((a, b) => a - b);
+        setSelectedFloor(floorsInDefault.length > 0 ? floorsInDefault[0] : null);
       }
+    } catch (e: any) {
+      console.warn("Gagal memuat gedung dan fasilitas untuk form:", e);
+      setFetchError(e?.message || "Gagal memuat daftar gedung dan ruangan.");
+    } finally {
+      setLoadingFacilities(false);
     }
-    fetchFacilities();
-  }, []);
+  }, [params.facilityId]);
+
+  useEffect(() => {
+    fetchBuildingsAndFacilities();
+  }, [fetchBuildingsAndFacilities]);
+
+  const selectedBuilding = useMemo(
+    () => buildings.find((b) => b.Id === selectedBuildingId),
+    [buildings, selectedBuildingId]
+  );
+
+  const buildingFacilities = useMemo(
+    () =>
+      selectedBuildingId
+        ? facilities.filter((f) => f.Building?.Id === selectedBuildingId)
+        : facilities,
+    [facilities, selectedBuildingId]
+  );
+
+  const availableFloors = useMemo(() => {
+    const floors = new Set<number>();
+    for (const f of buildingFacilities) {
+      floors.add(resolveFacilityFloor(f.Floor, f.Name));
+    }
+    return Array.from(floors).sort((a, b) => a - b);
+  }, [buildingFacilities]);
+
+  const floorFacilities = useMemo(
+    () =>
+      selectedFloor !== null
+        ? buildingFacilities.filter(
+            (f) => resolveFacilityFloor(f.Floor, f.Name) === selectedFloor
+          )
+        : buildingFacilities,
+    [buildingFacilities, selectedFloor]
+  );
 
   const selectedFacility = facilities.find((f) => f.Id === selectedFacilityId);
 
@@ -188,7 +256,23 @@ export default function CreateReservationScreen() {
   }
 
   if (loadingFacilities) {
-    return <LoadingView message="Memuat daftar ruangan..." />;
+    return <LoadingView message="Memuat daftar gedung dan ruangan..." />;
+  }
+
+  if (fetchError) {
+    return (
+      <>
+        <Stack.Screen
+          options={{
+            title: "Reservasi Ruangan",
+            headerShown: true,
+            headerStyle: { backgroundColor: Colors.primary },
+            headerTintColor: Colors.white,
+          }}
+        />
+        <ErrorView message={fetchError} onRetry={fetchBuildingsAndFacilities} />
+      </>
+    );
   }
 
   return (
@@ -216,46 +300,184 @@ export default function CreateReservationScreen() {
           </View>
         )}
 
-        {/* Pemilihan Ruangan / Fasilitas */}
+        {/* Step 1: Pemilihan Gedung */}
         <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Pilih Fasilitas / Ruangan *</Text>
+          <Text style={styles.label}>Pilih Gedung *</Text>
+          {buildings.length === 0 ? (
+            <View style={styles.emptyFacilityBox}>
+              <Text style={styles.emptyFacilityText}>
+                Belum ada data gedung yang tersedia.
+              </Text>
+            </View>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.buildingRow}
+            >
+              {buildings.map((b) => {
+                const isSelected = selectedBuildingId === b.Id;
+                return (
+                  <TouchableOpacity
+                    key={b.Id}
+                    style={[
+                      styles.buildingPill,
+                      isSelected && styles.buildingPillSelected,
+                    ]}
+                    onPress={() => {
+                      setSelectedBuildingId(b.Id);
+                      const nextFloors = Array.from(
+                        new Set(
+                          facilities
+                            .filter((f) => f.Building?.Id === b.Id)
+                            .map((f) => resolveFacilityFloor(f.Floor, f.Name))
+                        )
+                      ).sort((a, bFloor) => a - bFloor);
+                      setSelectedFloor(nextFloors.length > 0 ? nextFloors[0] : null);
+                      if (selectedFacility && selectedFacility.Building?.Id !== b.Id) {
+                        setSelectedFacilityId(null);
+                      }
+                      setShowFacilityPicker(true);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.buildingPillText,
+                        isSelected && styles.buildingPillTextSelected,
+                      ]}
+                    >
+                      🏢 {b.Name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
+        </View>
+
+        {/* Step 2: Pemilihan Lantai */}
+        <View style={styles.fieldGroup}>
+          <Text style={styles.label}>
+            Pilih Lantai {selectedBuilding ? `(${selectedBuilding.Name})` : ""} *
+          </Text>
+          {availableFloors.length === 0 ? (
+            <View style={styles.emptyFacilityBox}>
+              <Text style={styles.emptyFacilityText}>
+                Belum ada lantai tersedia di gedung ini.
+              </Text>
+            </View>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.buildingRow}
+            >
+              {availableFloors.map((floor) => {
+                const isSelected = selectedFloor === floor;
+                return (
+                  <TouchableOpacity
+                    key={floor}
+                    style={[
+                      styles.buildingPill,
+                      isSelected && styles.buildingPillSelected,
+                    ]}
+                    onPress={() => {
+                      setSelectedFloor(floor);
+                      if (
+                        selectedFacility &&
+                        resolveFacilityFloor(selectedFacility.Floor, selectedFacility.Name) !== floor
+                      ) {
+                        setSelectedFacilityId(null);
+                      }
+                      setShowFacilityPicker(true);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.buildingPillText,
+                        isSelected && styles.buildingPillTextSelected,
+                      ]}
+                    >
+                      {floor === 0 ? "Ground Floor" : `Lantai ${floor}`}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
+        </View>
+
+        {/* Step 3: Pemilihan Ruangan / Fasilitas berdasarkan Gedung & Lantai */}
+        <View style={styles.fieldGroup}>
+          <Text style={styles.label}>
+            Pilih Ruangan ({floorFacilities.length} tersedia) *
+          </Text>
           <TouchableOpacity
             style={[styles.inputButton, errors.FacilityId && styles.inputError]}
             onPress={() => setShowFacilityPicker(!showFacilityPicker)}
           >
             <Text style={[styles.inputText, !selectedFacility && styles.placeholderText]}>
               {selectedFacility
-                ? `${selectedFacility.Name} (${selectedFacility.Building?.Name} • Kap. ${selectedFacility.Capacity})`
-                : "Pilih fasilitas ruangan..."}
+                ? `${selectedFacility.Name} — ${getFloorLabel(selectedFacility.Floor, selectedFacility.Name)} (Kap. ${selectedFacility.Capacity})`
+                : selectedBuilding && selectedFloor !== null
+                ? `Pilih ruangan di ${selectedBuilding.Name} (${getFloorLabel(selectedFloor)})...`
+                : "Pilih gedung dan lantai terlebih dahulu..."}
             </Text>
             <Text style={styles.chevron}>{showFacilityPicker ? "▲" : "▼"}</Text>
           </TouchableOpacity>
 
           {showFacilityPicker && (
             <View style={styles.pickerDropdown}>
-              {facilities.map((f) => (
-                <TouchableOpacity
-                  key={f.Id}
-                  style={[
-                    styles.pickerOption,
-                    selectedFacilityId === f.Id && styles.pickerOptionSelected,
-                  ]}
-                  onPress={() => {
-                    setSelectedFacilityId(f.Id);
-                    setShowFacilityPicker(false);
-                    markTouched("FacilityId");
-                  }}
-                >
-                  <Text
-                    style={[
-                      styles.pickerOptionText,
-                      selectedFacilityId === f.Id && styles.pickerOptionTextSelected,
-                    ]}
-                  >
-                    {f.Name} — {f.Building?.Name} (Kapasitas: {f.Capacity} org)
+              {floorFacilities.length === 0 ? (
+                <View style={styles.emptyFacilityBox}>
+                  <Text style={styles.emptyFacilityText}>
+                    Tidak ada ruangan tersedia di lantai ini.
                   </Text>
-                </TouchableOpacity>
-              ))}
+                </View>
+              ) : (
+                <ScrollView style={styles.pickerScroll} nestedScrollEnabled>
+                  {floorFacilities.map((f) => {
+                    const isSelected = selectedFacilityId === f.Id;
+                    const floorLabel = getFloorLabel(f.Floor, f.Name);
+                    return (
+                      <TouchableOpacity
+                        key={f.Id}
+                        style={[
+                          styles.pickerOption,
+                          isSelected && styles.pickerOptionSelected,
+                        ]}
+                        onPress={() => {
+                          setSelectedFacilityId(f.Id);
+                          setShowFacilityPicker(false);
+                          markTouched("FacilityId");
+                        }}
+                      >
+                        <View style={styles.pickerOptionRow}>
+                          <Text
+                            style={[
+                              styles.pickerOptionCode,
+                              isSelected && styles.pickerOptionTextSelected,
+                            ]}
+                          >
+                            {f.Name}
+                          </Text>
+                          <Text style={styles.pickerOptionCapacity}>
+                            Kap. {f.Capacity} org
+                          </Text>
+                        </View>
+                        <Text
+                          style={[
+                            styles.pickerOptionFloor,
+                            isSelected && styles.pickerOptionTextSelected,
+                          ]}
+                        >
+                          {floorLabel}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              )}
             </View>
           )}
           {errors.FacilityId && <Text style={styles.errorText}>{errors.FacilityId}</Text>}
@@ -490,6 +712,43 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xs,
     marginLeft: Spacing.xs,
   },
+  buildingRow: {
+    flexDirection: "row",
+    gap: Spacing.sm,
+    paddingVertical: 2,
+  },
+  buildingPill: {
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.full,
+    backgroundColor: Colors.surface,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+  },
+  buildingPillSelected: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  buildingPillText: {
+    fontSize: FontSize.sm,
+    fontWeight: "600",
+    color: Colors.textSecondary,
+  },
+  buildingPillTextSelected: {
+    color: Colors.white,
+  },
+  emptyFacilityBox: {
+    padding: Spacing.md,
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  emptyFacilityText: {
+    fontSize: FontSize.sm,
+    color: Colors.textSecondary,
+    textAlign: "center",
+  },
   pickerDropdown: {
     backgroundColor: Colors.surface,
     borderWidth: 1,
@@ -497,6 +756,10 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.md,
     marginTop: Spacing.xs,
     elevation: 4,
+    overflow: "hidden",
+  },
+  pickerScroll: {
+    maxHeight: 260,
   },
   pickerOption: {
     paddingHorizontal: Spacing.lg,
@@ -507,9 +770,24 @@ const styles = StyleSheet.create({
   pickerOptionSelected: {
     backgroundColor: Colors.primaryLight + "15",
   },
-  pickerOptionText: {
-    fontSize: FontSize.sm,
+  pickerOptionRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 2,
+  },
+  pickerOptionCode: {
+    fontSize: FontSize.md,
+    fontWeight: "700",
     color: Colors.text,
+  },
+  pickerOptionCapacity: {
+    fontSize: FontSize.xs,
+    color: Colors.textSecondary,
+  },
+  pickerOptionFloor: {
+    fontSize: FontSize.xs,
+    color: Colors.textSecondary,
   },
   pickerOptionTextSelected: {
     color: Colors.primary,

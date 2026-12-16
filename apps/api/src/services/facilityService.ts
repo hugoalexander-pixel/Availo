@@ -30,7 +30,7 @@ export class FacilityService {
           },
         },
       },
-      orderBy: { Name: 'asc' },
+      orderBy: [{ BuildingId: 'asc' }, { Floor: 'asc' }, { Name: 'asc' }],
     });
 
     const now = new Date();

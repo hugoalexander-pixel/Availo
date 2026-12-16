@@ -40,9 +40,8 @@ async function main() {
   });
 
   const buildingsData = [
-    { Name: 'Gedung A', Code: 'GD-A', Description: 'Gedung utama fakultas' },
-    { Name: 'Gedung B', Code: 'GD-B', Description: 'Gedung laboratorium' },
-    { Name: 'Gedung C', Code: 'GD-C', Description: 'Gedung serbaguna' },
+    { Name: 'Gedung A', Code: 'GD-A', Description: 'Gedung perkuliahan dan diskusi A' },
+    { Name: 'Gedung B', Code: 'GD-B', Description: 'Gedung laboratorium dan kelas B' },
   ];
 
   const buildings = [];
@@ -80,72 +79,86 @@ async function main() {
     amenityMap[a.Name] = a.Id;
   }
 
-  const facilitiesData = [
-    {
-      Name: 'Ruang Diskusi 301',
-      BuildingId: buildings[0].Id,
-      Type: FacilityType.RUANG_DISKUSI,
-      Capacity: 8,
-      Floor: 3,
-      Description: 'Ruang diskusi kecil dengan whiteboard',
-      amenities: ['Whiteboard', 'AC', 'Wi-Fi', 'Stop Kontak'],
-    },
-    {
-      Name: 'Ruang Diskusi 302',
-      BuildingId: buildings[0].Id,
-      Type: FacilityType.RUANG_DISKUSI,
-      Capacity: 6,
-      Floor: 3,
-      Description: 'Ruang diskusi kecil nyaman',
-      amenities: ['Whiteboard', 'AC', 'Wi-Fi'],
-    },
-    {
-      Name: 'Kelas 101',
-      BuildingId: buildings[1].Id,
-      Type: FacilityType.RUANG_KELAS,
-      Capacity: 40,
-      Floor: 1,
-      Description: 'Ruang kelas besar dengan proyektor',
-      amenities: ['Proyektor', 'AC', 'Wi-Fi', 'Sound System'],
-    },
-    {
-      Name: 'Lab Komputer 201',
-      BuildingId: buildings[2].Id,
-      Type: FacilityType.LABORATORIUM,
-      Capacity: 30,
-      Floor: 2,
-      Description: 'Laboratorium komputer lengkap',
-      amenities: ['Komputer', 'AC', 'Wi-Fi', 'Proyektor'],
-    },
-    {
-      Name: 'Aula Utama',
-      BuildingId: buildings[0].Id,
-      Type: FacilityType.AULA,
-      Capacity: 200,
-      Floor: 1,
-      Description: 'Aula besar untuk acara kampus',
-      amenities: ['Proyektor', 'Sound System', 'AC', 'Wi-Fi'],
-    },
-    {
-      Name: 'Ruang Rapat 401',
-      BuildingId: buildings[1].Id,
-      Type: FacilityType.RUANG_RAPAT,
-      Capacity: 12,
-      Floor: 4,
-      Description: 'Ruang rapat formal',
-      amenities: ['Whiteboard', 'Proyektor', 'AC', 'Wi-Fi'],
-    },
+  const classroomSpecs = [
+    // Gedung A: 5 + 15 + 20 + 10 = 50 kelas
+    { building: buildings[0], prefix: 'A', floor: 0, floorCode: 'G', count: 5, floorLabel: 'Area Ground Floor', capacity: 36 },
+    { building: buildings[0], prefix: 'A', floor: 1, floorCode: '1', count: 15, floorLabel: 'Area lantai 1', capacity: 40 },
+    { building: buildings[0], prefix: 'A', floor: 2, floorCode: '2', count: 20, floorLabel: 'Area lantai 2', capacity: 40 },
+    { building: buildings[0], prefix: 'A', floor: 3, floorCode: '3', count: 10, floorLabel: 'Area lantai 3', capacity: 36 },
+    // Gedung B: 3 + 6 + 5 + 3 = 17 kelas
+    { building: buildings[1], prefix: 'B', floor: 0, floorCode: 'G', count: 3, floorLabel: 'Area Ground Floor', capacity: 36 },
+    { building: buildings[1], prefix: 'B', floor: 1, floorCode: '1', count: 6, floorLabel: 'Area lantai 1', capacity: 40 },
+    { building: buildings[1], prefix: 'B', floor: 2, floorCode: '2', count: 5, floorLabel: 'Area lantai 2', capacity: 36 },
+    { building: buildings[1], prefix: 'B', floor: 3, floorCode: '3', count: 3, floorLabel: 'Area lantai 3', capacity: 32 },
   ];
+
+  const facilitiesData = classroomSpecs.flatMap((spec) =>
+    Array.from({ length: spec.count }, (_, idx) => {
+      const code = `${spec.prefix}${spec.floorCode}${String(idx + 1).padStart(2, '0')}`;
+      return {
+        Name: code,
+        BuildingId: spec.building.Id,
+        Type: FacilityType.RUANG_KELAS,
+        Capacity: spec.capacity,
+        Floor: spec.floor,
+        Description: `Ruang kelas ${code} • ${spec.floorLabel} ${spec.building.Name}`,
+        amenities: ['Proyektor', 'Whiteboard', 'AC', 'Wi-Fi', 'Stop Kontak'],
+      };
+    })
+  );
+
+  const validClassroomKeys = new Set(
+    facilitiesData.map((f) => `${f.BuildingId}:${f.Name}`)
+  );
+
+  // Hapus hanya ruang kelas lama yang tidak termasuk daftar baru dan tidak punya reservasi,
+  // sehingga fasilitas non-kelas serta data reservasi yang sudah ada tetap aman.
+  const existingClassrooms = await prisma.facility.findMany({
+    where: { Type: FacilityType.RUANG_KELAS },
+    select: {
+      Id: true,
+      Name: true,
+      BuildingId: true,
+      Reservations: { select: { Id: true }, take: 1 },
+    },
+  });
+
+  for (const oldClass of existingClassrooms) {
+    if (!validClassroomKeys.has(`${oldClass.BuildingId}:${oldClass.Name}`) && oldClass.Reservations.length === 0) {
+      await prisma.facility.delete({ where: { Id: oldClass.Id } });
+    }
+  }
 
   for (const f of facilitiesData) {
     const { amenities: amenityNames, ...facilityData } = f;
-    const facility = await prisma.facility.create({ data: facilityData });
+    const existing = await prisma.facility.findFirst({
+      where: {
+        Name: facilityData.Name,
+        BuildingId: facilityData.BuildingId,
+      },
+    });
+
+    const facility = existing
+      ? await prisma.facility.update({
+          where: { Id: existing.Id },
+          data: facilityData,
+        })
+      : await prisma.facility.create({ data: facilityData });
 
     for (const amenityName of amenityNames) {
-      await prisma.facilityAmenity.create({
-        data: {
+      const amenityId = amenityMap[amenityName];
+      if (!amenityId) continue;
+      await prisma.facilityAmenity.upsert({
+        where: {
+          FacilityId_AmenityId: {
+            FacilityId: facility.Id,
+            AmenityId: amenityId,
+          },
+        },
+        update: {},
+        create: {
           FacilityId: facility.Id,
-          AmenityId: amenityMap[amenityName],
+          AmenityId: amenityId,
         },
       });
     }

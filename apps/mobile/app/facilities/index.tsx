@@ -19,6 +19,7 @@ import {
   BorderRadius,
   getFacilityStatusStyle,
 } from "../../src/constants/Theme";
+import { getFloorLabel } from "../../src/utils/facilityFormat";
 import LoadingView from "../../src/components/LoadingView";
 import EmptyView from "../../src/components/EmptyView";
 import ErrorView from "../../src/components/ErrorView";
@@ -102,7 +103,7 @@ export default function FacilitiesListScreen() {
               {item.Name}
             </Text>
             <Text style={styles.buildingName}>
-              📍 {item.Building?.Name} (Lantai {item.Floor})
+              📍 {item.Building?.Name} • {getFloorLabel(item.Floor, item.Name)}
             </Text>
           </View>
           <View style={[styles.statusBadge, { backgroundColor: statusStyle.bg }]}>

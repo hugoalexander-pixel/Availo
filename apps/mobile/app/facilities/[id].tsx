@@ -20,6 +20,7 @@ import {
   getReservationStatusStyle,
 } from "../../src/constants/Theme";
 import { formatDate, formatTime } from "../../src/utils/dateTime";
+import { getFloorLabel } from "../../src/utils/facilityFormat";
 import LoadingView from "../../src/components/LoadingView";
 import ErrorView from "../../src/components/ErrorView";
 
@@ -134,7 +135,7 @@ export default function FacilityDetailScreen() {
         <View style={styles.sectionCard}>
           <Text style={styles.facilityTitle}>{facility.Name}</Text>
           <Text style={styles.locationSubtitle}>
-            📍 {facility.Building?.Name} • Lantai {facility.Floor}
+            📍 {facility.Building?.Name} • {getFloorLabel(facility.Floor, facility.Name)}
           </Text>
 
           <View style={styles.statsRow}>
@@ -143,7 +144,9 @@ export default function FacilityDetailScreen() {
               <Text style={styles.statLabel}>Kapasitas (Orang)</Text>
             </View>
             <View style={styles.statBox}>
-              <Text style={styles.statNumber}>{facility.Floor}</Text>
+              <Text style={styles.statNumber}>
+                {facility.Floor === 0 ? "GF" : facility.Floor}
+              </Text>
               <Text style={styles.statLabel}>Lantai Gedung</Text>
             </View>
             <View style={styles.statBox}>
