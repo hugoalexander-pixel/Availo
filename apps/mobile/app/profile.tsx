@@ -116,14 +116,14 @@ export default function ProfileScreen() {
       <View style={styles.sectionCard}>
         <Text style={styles.sectionTitle}>Pengaturan Server API (Demo)</Text>
         <Text style={styles.configHint}>
-          Gunakan untuk menghubungkan aplikasi ke backend di emulator (10.0.2.2) atau IP jaringan Wi-Fi perangkat fisik Anda.
+          Gunakan alamat backend yang dapat dijangkau perangkat ini. Untuk HP fisik, gunakan IP LAN komputer atau URL HTTPS backend.
         </Text>
 
         <TextInput
           style={styles.apiInput}
           value={apiUrl}
           onChangeText={setApiUrl}
-          placeholder="http://10.0.2.2:3000/api"
+          placeholder="https://URL-BACKEND-KAMU/api"
           placeholderTextColor={Colors.textTertiary}
           autoCapitalize="none"
           autoCorrect={false}
