@@ -18,7 +18,7 @@ app.use(express.json());
 app.use(requestLogger);
 
 app.get('/api/health', (_req, res) => {
-  res.json({ Status: 'OK', Message: 'KelasKosong API berjalan.' });
+  res.json({ status: 'ok' });
 });
 
 app.use('/api/auth', authRoutes);
